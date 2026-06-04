@@ -1,50 +1,89 @@
-﻿using System;
-using System.Runtime.InteropServices;
-using Eto.Forms;
+﻿using Eto.Forms;
 using Rhino;
-using Rhino.Display;
-using Rhino.Geometry;
+using Rhino.Commands;
+using Rhino.Input;
+using Rhino.Input.Custom;
 using Rhino.PlugIns;
 using Rhino.UI;
 using Rhino.UI.Controls;
+using System.Runtime.InteropServices;
+using System.Threading.Tasks;
+using Command = Rhino.Commands.Command;
 
 namespace ViewportPanelPlugin
 {
     [Guid("5D290748-D453-456E-99F7-49DC558E8C0C")]    
     public class MyViewportPanel : Panel
     {
-        public RhinoViewport Viewport => ViewportControl?.Viewport;
         public ViewportControl ViewportControl { get; }
 
         public MyViewportPanel()
         {
-            string viewportName = "My Viewport";
-
-            // Note that when we instantiate a ViewportControl, Rhino automatically (for some reason)
-            // creates a view by the name we passed. i.e. a view at the same level of
-            // Perspective, Top, Front, Right. We don't actually want it. So at the end of the function
-            // we search for that newly-created view and close it.
-            ViewportControl viewportControl = new(viewportName);
+            ViewportControl viewportControl = new();
             ViewportControl = viewportControl;
-
-            viewportControl.Viewport.ChangeToPerspectiveProjection(false, 100.0);
-            viewportControl.Viewport.ConstructionAxesVisible = false;
-            viewportControl.Viewport.ConstructionGridVisible = false;
-            // Move camera above the XY plane
-            viewportControl.Viewport.SetCameraLocation(Point3d.Origin + 40.0 * Vector3d.ZAxis, true);
-            // Make the sure the camera is pointed downward
-            viewportControl.Viewport.SetCameraDirection(-Vector3d.ZAxis, false);
-            // And have it look down at the origin
-            viewportControl.Viewport.SetCameraTarget(Point3d.Origin, false);
-            viewportControl.Viewport.Name = viewportName;
-
-            //viewportControl.BindDataContext(l => l.Enabled, (AvoidanceViewModel vm) => vm.Enabled);
-
-            // Close the newly-created view
-            var view = RhinoDoc.ActiveDoc.Views.Find(viewportName, true);
-            view.Close();
-
             Content = viewportControl;
+        }
+    }
+
+     public class ViewportPanelCommand : Command
+    {
+        public ViewportPanelCommand()
+        {
+            // Rhino only creates one instance of each command class defined in a
+            // plug-in, so it is safe to store a refence in a static property.
+            Instance = this;
+        }
+
+        ///<summary>The only instance of this command.</summary>
+        public static ViewportPanelCommand Instance { get; private set; }
+
+        ///<returns>The command name as it appears on the Rhino command line.</returns>
+        public override string EnglishName => "RefreshCommand";
+
+        protected override Result RunCommand(RhinoDoc doc, RunMode mode)
+        {
+            var count = new OptionInteger(1, 1, 10000);
+            var gOpt = new GetOption();
+            gOpt.AcceptEnterWhenDone(true);
+            gOpt.AddOptionInteger("Count", ref count);
+            gOpt.AcceptNothing(true);
+            while (true)
+            {
+                var result = gOpt.Get();
+                if (gOpt.CommandResult() == Result.Cancel)
+                {
+                    RhinoApp.WriteLine("Cancelled");
+                    return Result.Cancel;
+                }
+
+                if (result == GetResult.Option)
+                {
+                    continue;
+                }
+                break;
+            }
+
+            Rhino.UI.Panels.OpenPanel(typeof(MyViewportPanel).GUID);
+
+            Task.Run(() =>
+            {
+                int iterations = count.CurrentValue;
+                for (int i = 0; i < iterations; i++)
+                {
+                    var panel = Rhino.UI.Panels.GetPanel<MyViewportPanel>();
+                    RhinoApp.InvokeOnUiThread(() =>
+                    {
+                        panel.ViewportControl.Refresh();
+                    });
+                    System.Threading.Thread.Sleep(100);
+                    RhinoApp.WriteLine($"{i}/{iterations}");
+                }
+                RhinoApp.WriteLine($"Completed {iterations} iterations");
+                RhinoDoc.ActiveDoc.Modified = false;
+                RhinoApp.Exit(false);
+            });
+            
+            return Result.Success;
         }
     }
 
