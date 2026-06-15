@@ -1,4 +1,5 @@
-﻿using Eto.Forms;
+﻿using System;
+using Eto.Forms;
 using Rhino;
 using Rhino.Commands;
 using Rhino.Input;
@@ -19,7 +20,7 @@ namespace ViewportPanelPlugin
 
         public MyViewportPanel()
         {
-            ViewportControl viewportControl = new();
+            ViewportControl viewportControl = new ViewportControl();
             ViewportControl = viewportControl;
             Content = viewportControl;
         }
@@ -67,23 +68,44 @@ namespace ViewportPanelPlugin
 
             Task.Run(() =>
             {
-                int iterations = count.CurrentValue;
-                for (int i = 0; i < iterations; i++)
+                try
                 {
-                    var panel = Rhino.UI.Panels.GetPanel<MyViewportPanel>();
+                    int iterations = count.CurrentValue;
+                    for (int i = 1; i <= iterations; i++)
+                    {
+                        RhinoApp.InvokeOnUiThread(RefreshPanel);
+                        System.Threading.Thread.Sleep(100);
+                        RhinoApp.WriteLine($"{i}/{iterations}");
+                    }
+
+                    RhinoApp.WriteLine($"Completed {iterations} iterations");
                     RhinoApp.InvokeOnUiThread(() =>
                     {
-                        panel.ViewportControl.Refresh();
+                        RhinoDoc.ActiveDoc.Modified = false;
+                        RhinoApp.Exit(false);
                     });
-                    System.Threading.Thread.Sleep(100);
-                    RhinoApp.WriteLine($"{i}/{iterations}");
                 }
-                RhinoApp.WriteLine($"Completed {iterations} iterations");
-                RhinoDoc.ActiveDoc.Modified = false;
-                RhinoApp.Exit(false);
+                catch (Exception e)
+                {
+                    // Just swallow the exception
+                    // (assumes it's not AccessViolationException, b/c those are 
+                    // uncatchable).
+                }
             });
             
             return Result.Success;
+        }
+        public static void RefreshPanel()
+        {
+            var panel = Panels.GetPanel<MyViewportPanel>(RhinoDoc.ActiveDoc);
+            var viewport = panel?.ViewportControl;
+            if (viewport is null || viewport.IsDisposed || !viewport.Loaded)
+            {
+                RhinoApp.WriteLine("Skipped Refresh call...");
+                return;
+            }
+
+            panel.ViewportControl.Invalidate();
         }
     }
 

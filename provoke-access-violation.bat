@@ -1,11 +1,10 @@
 @echo off
 
 set Rhino="C:/Program Files/Rhino 8/System/Rhino.exe"
-set script="-RefreshCommand Count=30 _Enter"
+set script="-RefreshCommand Count=50 _Enter"
 set RhinoScript=%Rhino% /nosplash /runscript=%script%
 
-set ok_count=0
-set total=20
+set total=10000
 SETLOCAL ENABLEDELAYEDEXPANSION
 for /l %%x in (1, 1, %total%) do (
 echo Running iteration %%x
